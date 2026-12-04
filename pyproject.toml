@@ -129,6 +129,8 @@ convention = "pep257"
 [tool.ruff.lint.per-file-ignores]
 # command line scripts
 "scripts/**" = ["INP001", "T201"]
+# tests look into the objects they test and take flags from parametrize
+"tests/**" = ["FBT001", "SLF001"]
 
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false

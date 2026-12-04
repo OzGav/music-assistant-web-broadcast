@@ -1,6 +1,37 @@
 {
   "manifest": {
-    "name": "Example music",
-    "description": "A few test tones to play, to show how a music source works."
+    "name": "Web Broadcast",
+    "description": "Gives each Music Assistant queue a stream URL on your home network, so any device that plays a URL, such as a web radio, VLC or a Toniebox through TeddyCloud, hears what you play."
+  },
+  "config_entries": {
+    "stations": {
+      "label": "Stations",
+      "description": "One station per line. Each station appears as a player with its own queue, served on its own URL. The URL is shown in the settings of the station's player. Renaming a station changes its URL and creates a new player."
+    },
+    "bit_rate": {
+      "label": "Bit rate",
+      "description": "The quality of the MP3 stream. A lower bit rate suits devices with a slow connection or a small buffer. A change applies the next time the station starts streaming, after everyone has stopped listening for a while."
+    },
+    "stream_url": {
+      "label": "Stream URL: {0}"
+    },
+    "stream_url_unavailable": {
+      "label": "The stream URL is shown here once the station is enabled."
+    },
+    "playback_quality": {
+      "disabled_reasons": {
+        "lossless_uncompressed": "A station always streams MP3, so any listener can tune in at any moment.",
+        "lossless_compressed": "A station always streams MP3, so any listener can tune in at any moment."
+      }
+    },
+    "playback_method": {
+      "disabled_reasons": {
+        "track_by_track": "A station sends its whole queue as one stream that never ends.",
+        "player_queue": "A station sends its whole queue as one stream that never ends."
+      }
+    }
+  },
+  "errors": {
+    "source_not_supported": "{0} can only broadcast what is played from its Music Assistant queue. Anything else, such as Spotify Connect or an announcement, is not supported."
   }
 }

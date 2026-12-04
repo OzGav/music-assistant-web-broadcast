@@ -1,11 +1,26 @@
 """Tests of the provider, loaded by a real server."""
 
-from music_assistant_models.enums import MediaType, ProviderTier
-from music_assistant_models.media_items import Track
+import asyncio
+import importlib
+import shutil
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 
+import aiohttp
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from music_assistant_models.enums import EventType, PlaybackState, ProviderTier
+
+from music_assistant.constants import PlaybackMethod, PlaybackQuality
 from music_assistant.mass import MusicAssistant
-from music_assistant.models.music_provider import MusicProvider
+from music_assistant.models.player_protocol import PlayerProtocol
 from tests import DOMAIN
+
+PROTOCOL_ID = "web_broadcast_kitchen"
+# An MPEG audio frame starts with 11 set bits.
+MP3_FRAME_SYNC = b"\xff"
 
 
 async def test_provider_loads(mass: MusicAssistant) -> None:
@@ -13,22 +28,136 @@ async def test_provider_loads(mass: MusicAssistant) -> None:
     assert mass.get_provider_manifest(DOMAIN).tier == ProviderTier.COMMUNITY
 
 
-async def test_search_and_stream(mass: MusicAssistant) -> None:
-    """An added provider finds a track and streams its audio."""
+async def test_a_configured_station_becomes_an_mp3_only_continuous_player(
+    mass: MusicAssistant,
+) -> None:
+    """A station is an available player that only streams MP3 as one continuous stream."""
+    await _add_station(mass)
+
+    protocol = mass.players.get_protocol(PROTOCOL_ID)
+    assert protocol is not None
+    assert protocol.available
+    assert protocol.playback_quality_codecs.keys() == {PlaybackQuality.COMPRESSED}
+    assert protocol.playback_methods == {PlaybackMethod.CONTINUOUS}
+    assert protocol.flow_mode
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+async def test_a_listener_of_an_idle_station_hears_silence(mass: MusicAssistant) -> None:
+    """A station that plays nothing answers a probe and streams MP3 silence that keeps going."""
+    url = await _add_station(mass)
+
+    async with aiohttp.ClientSession() as session:
+        async with session.head(url) as response:
+            assert response.status == 200
+            assert response.headers["Content-Type"] == "audio/mpeg"
+        async with session.get(url, headers={"Icy-MetaData": "1"}) as response:
+            assert response.status == 200
+            assert response.headers["icy-metaint"] == "16384"
+            audio = await asyncio.wait_for(response.content.readexactly(32_000), timeout=20)
+
+    assert audio.startswith(MP3_FRAME_SYNC)
+    protocol = mass.players.get_protocol(PROTOCOL_ID)
+    assert protocol is not None
+    assert protocol.playback_state == PlaybackState.IDLE
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+async def test_a_station_plays_for_its_listeners_only(
+    mass: MusicAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A station starts on its first listener, pauses without one and resumes on the next.
+
+    A stop by the user stays a stop when someone tunes in again.
+    """
+    url = await _add_station(mass)
+    protocol = mass.players.get_protocol(PROTOCOL_ID)
+    assert isinstance(protocol, PlayerProtocol)
+    assert protocol.player is not None
+    queue_id = protocol.player.player_id
+    # the server loads the provider as a package of its own
+    package = type(protocol).__module__.rpartition(".")[0]
+    broadcast_module = importlib.import_module(f"{package}.broadcast")
+    monkeypatch.setattr(broadcast_module, "LISTENER_GRACE_PERIOD", 0.5)
+
+    states: list[PlaybackState] = []
+    async with _tone_server(tmp_path) as tone_url:
+        await mass.player_queues.play_media(queue_id, tone_url)
+        # the position only runs once someone listens
+        assert protocol.corrected_elapsed_time is None
+
+        await _listen(url, seconds=2)
+        states.append(protocol.playback_state)
+        await asyncio.sleep(1.5)
+        states.append(protocol.playback_state)
+        paused_at = protocol.corrected_elapsed_time or 0
+
+        await _listen(url, seconds=2)
+        states.append(protocol.playback_state)
+        queue = mass.player_queues.get(queue_id)
+        assert queue is not None
+        resumed_at = queue.elapsed_time
+
+        await mass.player_queues.stop(queue_id)
+        await _listen(url, seconds=1)
+        states.append(protocol.playback_state)
+
+    assert states == [
+        PlaybackState.PLAYING,
+        PlaybackState.PAUSED,
+        PlaybackState.PLAYING,
+        PlaybackState.IDLE,
+    ]
+    assert paused_at > 1
+    assert resumed_at > paused_at
+
+
+async def _add_station(mass: MusicAssistant) -> str:
+    """Add the provider with the station Kitchen and return the URL of the station."""
+    player_added = asyncio.Event()
+    unsubscribe = mass.subscribe(lambda _: player_added.set(), EventType.PLAYER_ADDED)
     step = await mass.config.setup_provider(DOMAIN)
     assert step.result is not None
-    provider = mass.get_provider(step.result["instance_id"])
-    assert isinstance(provider, MusicProvider)
+    await mass.config.save_provider_config(
+        DOMAIN, {"stations": ["Kitchen"]}, instance_id=step.result["instance_id"]
+    )
+    try:
+        await asyncio.wait_for(player_added.wait(), timeout=10)
+    finally:
+        unsubscribe()
+    protocol = mass.players.get_protocol(PROTOCOL_ID)
+    assert protocol is not None
+    assert protocol.player is not None
+    return f"{mass.streams.base_url}/web_broadcast/kitchen.mp3"
 
-    result = await provider.search("a4", [MediaType.TRACK])
-    assert [track.name for track in result.tracks] == ["Tone A4"]
-    track = result.tracks[0]
-    assert isinstance(track, Track)
 
-    details = await provider.get_stream_details(track.item_id, MediaType.TRACK)
-    audio = provider.get_audio_stream(details)
-    chunk = await anext(audio)
-    await audio.aclose()
-    assert details.audio_format.bit_depth is not None
-    # one second of stereo audio
-    assert len(chunk) == details.audio_format.sample_rate * details.audio_format.bit_depth // 8 * 2
+async def _listen(url: str, seconds: float) -> None:
+    """Tune in to a station for the given time."""
+    loop = asyncio.get_running_loop()
+    async with aiohttp.ClientSession() as session, session.get(url) as response:
+        started = loop.time()
+        while loop.time() - started < seconds:
+            assert await asyncio.wait_for(response.content.read(16_384), timeout=5)
+
+
+@asynccontextmanager
+async def _tone_server(tmp_path: Path) -> AsyncIterator[str]:
+    """Serve a tone of 20 seconds over HTTP and yield its URL."""
+    tone = tmp_path / "tone.mp3"
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=20", str(tone)
+    )
+    assert await process.wait() == 0
+    app = web.Application()
+
+    async def serve_tone(_: web.Request) -> web.FileResponse:
+        return web.FileResponse(tone)
+
+    app.router.add_get("/tone.mp3", serve_tone)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    try:
+        yield f"http://127.0.0.1:{server.port}/tone.mp3"
+    finally:
+        await server.close()
