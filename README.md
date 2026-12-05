@@ -2,7 +2,7 @@
 
 Web Broadcast turns [Music Assistant](https://music-assistant.io) into your own little radio
 station. Each station you create gets a web address, and anything that can play an internet radio
-station can tune in to it: a web radio, an old hi-fi with a radio stream feature, a Toniebox through
+station can tune in to it, such as a web radio, an old hi-fi with a radio stream feature, a Toniebox through
 [TeddyCloud](https://github.com/toniebox-reverse-engineering/teddycloud), a hörbert, a LaMetric,
 VLC on a computer, or simply a web browser. It is the way to reach a device that Music Assistant
 cannot otherwise talk to, as long as that device lets you type in or save a stream address.
@@ -41,7 +41,7 @@ first, then add Web Broadcast from the Marketplace.
 5. Pick the station as the player in Music Assistant and play something
 
 The address is made from your Music Assistant server and the station name in lower case, with
-dashes for spaces:
+dashes for spaces, like this.
 
 ```text
 http://192.168.1.10:8097/web_broadcast/kitchen.mp3
@@ -79,14 +79,14 @@ setting for it.
 ## How it works
 
 A station behaves like a radio station that is always on the air. While the queue plays it sends
-the music, and the rest of the time it sends silence: after a stop, at the end of the queue and
+the music, and the rest of the time it sends silence, such as after a stop, at the end of the queue and
 between songs. A device can tune in at any time, and one that tunes in while a song plays joins it
 part way through, just like switching on a real radio.
 
 Music only plays while someone listens. You can fill the queue and press play before any device
 tunes in, and the station starts once one does. When the last device has stopped listening for 10
 seconds, the queue pauses, and the next device to tune in carries on from where it paused. A stop
-in Music Assistant stays a stop: a device that tunes in after it hears silence until you press play.
+in Music Assistant stays a stop, so a device that tunes in after it hears silence until you press play.
 
 A station whose player is disabled in Music Assistant has no address until the player is enabled
 again.
@@ -108,8 +108,10 @@ again.
 - The sound is compressed (MP3, 44.1 kHz stereo), so it is not lossless. Lossless formats are not
   offered because a device joining part way through could not play them
 - Starting, skipping and stopping are heard only once the device has played out the music it holds
-  in reserve. Most devices hold a few seconds, some much more. A browser tab that downloads the
-  stream before it starts playing stays that far behind, so reload it to catch up
+  in reserve. Most devices hold a few seconds, some much more
+- A browser tab keeps the audio it has already downloaded. A tab that was paused, or that started
+  playing late, plays that stored audio first and then stays behind the station, and an old tab can
+  play a song that is no longer in the queue. Reload the tab to hear the station live
 - The position shown in Music Assistant can run a second or two ahead of what you hear
 - If the address uses the wrong IP address, check the stream server settings of Music Assistant,
   as the address is built from those
