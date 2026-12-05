@@ -6,11 +6,14 @@
   "config_entries": {
     "stations": {
       "label": "Stations",
-      "description": "One station per line. Each station appears as a player with its own queue, served on its own URL. The URL is shown in the settings of the station's player. Renaming a station changes its URL and creates a new player."
+      "description": "One station per line. Each station appears as a player with its own queue, served on its own URL. The URL of each station is listed below once saved. Renaming a station changes its URL and creates a new player."
     },
     "bit_rate": {
       "label": "Bit rate",
       "description": "The quality of the MP3 stream. A lower bit rate suits devices with a slow connection or a small buffer. A change applies the next time the station starts streaming, after everyone has stopped listening for a while."
+    },
+    "station_url": {
+      "label": "{0}: {1}"
     },
     "stream_url": {
       "label": "Stream URL: {0}"

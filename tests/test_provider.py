@@ -42,6 +42,30 @@ async def test_a_configured_station_becomes_an_mp3_only_continuous_player(
     assert protocol.flow_mode
 
 
+async def test_a_station_offers_no_live_source_quality_setting(mass: MusicAssistant) -> None:
+    """A station plays no live sources, so it has no playback quality setting for them."""
+    await _add_station(mass)
+    protocol = mass.players.get_protocol(PROTOCOL_ID)
+    assert protocol is not None
+    assert protocol.player is not None
+
+    entries = await mass.config.get_player_config_entries(protocol.player.player_id)
+
+    assert not any(entry.key.endswith("live_source_playback_quality") for entry in entries)
+
+
+async def test_the_provider_settings_list_the_url_of_each_station(mass: MusicAssistant) -> None:
+    """The settings of the provider show each station with the URL it is served on."""
+    url = await _add_station(mass)
+    provider = mass.get_provider(DOMAIN)
+    assert provider is not None
+
+    entries = await mass.config.get_provider_config_entries(provider.instance_id)
+
+    station_url = next(entry for entry in entries if entry.key == "station_url_kitchen")
+    assert station_url.translation_params == ["Kitchen", url]
+
+
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 async def test_a_listener_of_an_idle_station_hears_silence(mass: MusicAssistant) -> None:
     """A station that plays nothing answers a probe and streams MP3 silence that keeps going."""

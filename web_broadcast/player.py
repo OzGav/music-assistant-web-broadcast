@@ -24,6 +24,9 @@ from .constants import (
 )
 
 if TYPE_CHECKING:
+    from music_assistant_models.enums import ContentType
+
+    from music_assistant.constants import PlaybackQuality
     from music_assistant.models.player import Player
 
     from .provider import WebBroadcastProvider
@@ -90,6 +93,11 @@ class WebBroadcastPlayer(PlayerProtocol):
                 OUTPUT_FORMAT.content_type, (OUTPUT_FORMAT.sample_rate,), (OUTPUT_FORMAT.bit_depth,)
             )
         ]
+
+    @property
+    def live_source_codecs(self) -> dict[PlaybackQuality, ContentType]:
+        """Return MP3 only, the one codec a station streams, which hides the live source setting."""
+        return self.playback_quality_codecs
 
     @property
     def declares_supported_sample_rates(self) -> bool:

@@ -11,7 +11,13 @@ from music_assistant_models.enums import ConfigEntryType
 
 from music_assistant.models.player_provider import PlayerProvider
 
-from .constants import CONF_STATIONS, OUTPUT_FORMAT, PLAYER_ID_PREFIX, URL_PATH_PREFIX
+from .constants import (
+    CONF_STATION_URL_LABEL,
+    CONF_STATIONS,
+    OUTPUT_FORMAT,
+    PLAYER_ID_PREFIX,
+    URL_PATH_PREFIX,
+)
 from .helpers import slugify_station_name
 from .player import WebBroadcastPlayer
 
@@ -57,7 +63,7 @@ class WebBroadcastProvider(PlayerProvider):
         self.stations: dict[str, Station] = {}
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
-        """Return the config entries of the provider, holding its list of stations."""
+        """Return the config entries of the provider: its list of stations and their URLs."""
         return (
             ConfigEntry(
                 key=CONF_STATIONS,
@@ -65,6 +71,18 @@ class WebBroadcastProvider(PlayerProvider):
                 default_value=[],
                 required=False,
                 multi_value=True,
+            ),
+            *(
+                ConfigEntry(
+                    key=f"{CONF_STATION_URL_LABEL}_{slug}",
+                    type=ConfigEntryType.LABEL,
+                    translation_key=CONF_STATION_URL_LABEL,
+                    translation_params=[
+                        name,
+                        f"{self.mass.streams.base_url}{self._station_url_path(slug)}",
+                    ],
+                )
+                for slug, name in self._configured_stations().items()
             ),
         )
 
@@ -136,7 +154,7 @@ class WebBroadcastProvider(PlayerProvider):
         station = self.stations.get(slug)
         if station is None or station.unregister_route is not None:
             return
-        station.url_path = f"{URL_PATH_PREFIX}{slug}.{OUTPUT_FORMAT.output_format_str}"
+        station.url_path = self._station_url_path(slug)
         station.unregister_route = self.mass.streams.register_dynamic_route(
             station.url_path, self._handle_stream_request, "*"
         )
@@ -165,6 +183,10 @@ class WebBroadcastProvider(PlayerProvider):
             if station.url_path == request.path:
                 return await station.player.broadcast.serve(request)
         raise web.HTTPNotFound(reason=f"Unknown web broadcast station: {request.path}")
+
+    def _station_url_path(self, slug: str) -> str:
+        """Return the path a station is served on."""
+        return f"{URL_PATH_PREFIX}{slug}.{OUTPUT_FORMAT.output_format_str}"
 
     def _raw_station_names(self) -> list[str]:
         """Return the station names of the provider config."""

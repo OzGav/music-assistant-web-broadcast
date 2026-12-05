@@ -28,8 +28,8 @@ a hörbert, a LaMetric or VLC.
 
 1. Add Web Broadcast in the settings of Music Assistant, from the community providers.
 2. In its settings, add a station name under **Stations**, one per line, and save.
-3. Each station appears as a player with the name you gave it. Open the settings of that player
-   to see its stream URL.
+3. Each station appears as a player with the name you gave it. Its stream URL is listed under
+   **Stations** in the Web Broadcast settings, and in the output settings of the station's player.
 4. Give that URL to your device, play something on the station's player, and tune in.
 
 The settings of a station's player also hold its **Bit rate**: 128, 192, 256 or 320 kbit/s,

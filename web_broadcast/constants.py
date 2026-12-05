@@ -9,6 +9,8 @@ from music_assistant_models.media_items import AudioFormat
 
 # Provider config key holding the list of station names.
 CONF_STATIONS: Final[str] = "stations"
+# Provider config key of the read-only entries that list the URL of each station.
+CONF_STATION_URL_LABEL: Final[str] = "station_url"
 # Player config key of the read-only entry that shows the URL of a station.
 CONF_STREAM_URL_LABEL: Final[str] = "stream_url"
 # Player config key of the bit rate of the MP3 stream of a station, in kbit/s.
