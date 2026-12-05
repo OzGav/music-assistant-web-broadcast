@@ -6,6 +6,7 @@ import shutil
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any, cast
 
 import aiohttp
 import pytest
@@ -87,6 +88,35 @@ async def test_a_listener_of_an_idle_station_hears_silence(mass: MusicAssistant)
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+async def test_editing_the_stations_keeps_the_listeners_of_the_others(mass: MusicAssistant) -> None:
+    """Adding and removing a station leaves the listeners of the other stations tuned in."""
+    url = await _add_station(mass)
+    provider = mass.get_provider(DOMAIN)
+    assert provider is not None
+    kitchen = mass.players.get_protocol(PROTOCOL_ID)
+    assert kitchen is not None
+    garden_id = "web_broadcast_garden"
+
+    async with aiohttp.ClientSession() as session, session.get(url) as response:
+        await asyncio.wait_for(response.content.readexactly(16_384), timeout=20)
+
+        await _save_stations(
+            mass, provider.instance_id, ["Kitchen", "Garden"], EventType.PLAYER_ADDED
+        )
+        assert mass.players.get_protocol(garden_id) is not None
+        await asyncio.wait_for(response.content.readexactly(16_384), timeout=5)
+
+        await _save_stations(mass, provider.instance_id, ["Kitchen"], EventType.PLAYER_REMOVED)
+        assert mass.players.get_protocol(garden_id) is None
+        await asyncio.wait_for(response.content.readexactly(16_384), timeout=5)
+
+        # the listener is still tuned in to the same station, not to one a reload made anew
+        assert mass.players.get_protocol(PROTOCOL_ID) is kitchen
+        # the server loads the provider as a package of its own, so the class is not importable
+        assert len(cast("Any", kitchen).broadcast._listeners) == 1
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 async def test_a_station_plays_for_its_listeners_only(
     mass: MusicAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -154,6 +184,21 @@ async def _add_station(mass: MusicAssistant) -> str:
     assert protocol is not None
     assert protocol.player is not None
     return f"{mass.streams.base_url}/web_broadcast/kitchen.mp3"
+
+
+async def _save_stations(
+    mass: MusicAssistant, instance_id: str, stations: list[str], event: EventType
+) -> None:
+    """Save the list of stations and wait for the player event the change causes."""
+    happened = asyncio.Event()
+    unsubscribe = mass.subscribe(lambda _: happened.set(), event)
+    try:
+        await mass.config.save_provider_config(
+            DOMAIN, {"stations": stations}, instance_id=instance_id
+        )
+        await asyncio.wait_for(happened.wait(), timeout=10)
+    finally:
+        unsubscribe()
 
 
 async def _listen(url: str, seconds: float) -> None:

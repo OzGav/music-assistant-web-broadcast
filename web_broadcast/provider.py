@@ -87,20 +87,24 @@ class WebBroadcastProvider(PlayerProvider):
         )
 
     async def loaded_in_mass(self) -> None:
-        """
-        Bring the stored stations in order once the provider is loaded.
+        """Bring the stored stations in order once the provider is loaded."""
+        await self._sync_stations()
 
-        Renames a station whose name gives the URL of an earlier one in the stored settings,
-        warns about names that give no URL, and forgets the stations no longer configured.
+    @override
+    async def update_config(self, config: ProviderConfig, changed_keys: set[str]) -> None:
         """
-        self._rename_stations_sharing_a_url()
-        for name in self._raw_station_names():
-            if not slugify_station_name(name):
-                self.logger.warning("Ignoring station %r: its name has no letters or digits", name)
-        configured = {f"{PLAYER_ID_PREFIX}{slug}" for slug in self._configured_stations()}
-        for protocol_id in self.mass.config.get_protocol_ids_of_provider(self.instance_id):
-            if protocol_id not in configured:
-                await self.mass.players.remove_protocol(protocol_id)
+        Add and remove stations in place when only the list of stations changed.
+
+        :param config: The updated config of the provider.
+        :param changed_keys: The keys of the config that changed.
+        """
+        if not changed_keys or changed_keys - {f"values/{CONF_STATIONS}"}:
+            await super().update_config(config, changed_keys)
+            return
+        # Skips the reload, so the listeners of the other stations stay tuned in.
+        self.config = config
+        await self._sync_stations()
+        await self.discover_players()
 
     async def discover_players(self) -> None:
         """Register the player of every configured station that is not attached."""
@@ -187,6 +191,18 @@ class WebBroadcastProvider(PlayerProvider):
     def _station_url_path(self, slug: str) -> str:
         """Return the path a station is served on."""
         return f"{URL_PATH_PREFIX}{slug}.{OUTPUT_FORMAT.output_format_str}"
+
+    async def _sync_stations(self) -> None:
+        """Rename stations sharing a URL, warn about names without one, forget removed ones."""
+        self._rename_stations_sharing_a_url()
+        for name in self._raw_station_names():
+            if not slugify_station_name(name):
+                self.logger.warning("Ignoring station %r: its name has no letters or digits", name)
+        configured = {f"{PLAYER_ID_PREFIX}{slug}" for slug in self._configured_stations()}
+        for protocol_id in self.mass.config.get_protocol_ids_of_provider(self.instance_id):
+            if protocol_id not in configured:
+                await self.mass.players.remove_protocol(protocol_id)
+                self.stations.pop(protocol_id.removeprefix(PLAYER_ID_PREFIX), None)
 
     def _raw_station_names(self) -> list[str]:
         """Return the station names of the provider config."""
