@@ -1,7 +1,7 @@
 {
   "type": "player",
   "domain": "web_broadcast",
-  "stage": "alpha",
+  "stage": "beta",
   "name": "Web Broadcast",
   "description": "Gives each Music Assistant queue a stream URL on your home network, so any device that plays a URL, such as a web radio, VLC or a Toniebox through TeddyCloud, hears what you play.",
   "codeowners": ["@OzGav"],
