@@ -1,63 +1,120 @@
 # Web Broadcast for Music Assistant
 
-Web Broadcast gives a [Music Assistant](https://music-assistant.io) queue a stream URL on your home
-network. Each station is a player in Music Assistant with its own queue and a fixed URL. Any device
-that can play a stream URL tunes in to that URL, and you choose in Music Assistant what it plays.
+Web Broadcast turns [Music Assistant](https://music-assistant.io) into your own little radio
+station. Each station you create gets a web address, and anything that can play an internet radio
+station can tune in to it: a web radio, an old hi-fi with a radio stream feature, a Toniebox through
+[TeddyCloud](https://github.com/toniebox-reverse-engineering/teddycloud), a hörbert, a LaMetric,
+VLC on a computer, or simply a web browser. It is the way to reach a device that Music Assistant
+cannot otherwise talk to, as long as that device lets you type in or save a stream address.
 
-It is meant for devices that Music Assistant cannot control directly but that can play a URL, such
-as a web radio, a Toniebox through [TeddyCloud](https://github.com/toniebox-reverse-engineering/teddycloud),
-a hörbert, a LaMetric or VLC.
+Each station also appears in Music Assistant as a player with its own queue. You choose what plays
+on it in the usual way, and every device tuned in to that station hears the same thing.
 
-## How it behaves
+## Features
 
-- The stream never closes. It carries music while the queue plays and silence when it does not:
-  after a stop, at the end of the queue and between two items. A device that treats a closed
-  stream as an error keeps working.
-- Audio only runs while someone listens. Tuning in starts or resumes the queue. When the last
-  listener has been gone for 10 seconds, the queue pauses, and the next listener resumes it.
-- A stop in Music Assistant stays a stop. Tuning in again then gives silence until you press
-  play.
-- A station is always available. You can fill its queue and press play before a device tunes
-  in; it starts at the first item once one does.
-- Several devices can listen to one station at the same time. Each hears the same stream, a
-  little apart from the others. A device that cannot keep up skips a little audio instead of
-  holding up the others or being cut off.
-- The titles of what plays are sent to devices that ask for them (ICY metadata).
+- Play to any device that accepts a radio stream address
+- Create as many stations as you like, each with its own queue and its own address
+- Several devices can listen to the same station at once
+- Song titles appear on the listening device's display
+- Radio stations can be broadcast as well as your own music
+- Skip forwards and back from Music Assistant
+- The stream never closes, so a device that treats a closed stream as an error keeps working
+- Stations can be added, renamed and removed without cutting off the listeners of the others
 
-## Set up a station
+## Installation
 
-1. Add Web Broadcast in the settings of Music Assistant, from the community providers.
-2. In its settings, add a station name under **Stations**, one per line, and save.
-3. Each station appears as a player with the name you gave it. Its stream URL is listed under
-   **Stations** in the Web Broadcast settings, and in the output settings of the station's player.
-4. Give that URL to your device, play something on the station's player, and tune in.
+Web Broadcast is in the community catalog of the Music Assistant Marketplace and needs Music
+Assistant 2.11 or newer. [Enable the community catalog](https://music-assistant.io/settings/marketplace/#enabling-it)
+first, then add Web Broadcast from the Marketplace.
 
-The settings of a station's player also hold its **Bit rate**: 128, 192, 256 or 320 kbit/s,
-192 by default. A lower bit rate suits a device with a slow connection or a small buffer. A
-change applies the next time the station starts streaming, after everyone has stopped
-listening for a while.
+## Configuration
 
-The URL looks like this, with the address of your Music Assistant server and the station name in
-lower case with dashes for spaces:
+1. In Music Assistant, open the **Marketplace** and add `Web Broadcast`
+2. In **Stations** type a name for a station, for example `Kitchen` or `Party Mix`, and press Enter
+   or click outside the box. The name appears as a pill in the box. Add as many as you like in the
+   same way, then save
+3. Each station now appears in the player list, and its address is listed under **Stations** in the
+   Web Broadcast settings
+4. Enter that address on the device you want to listen on. On a web radio this is usually called
+   something like "add station", "my stations" or "custom URL". In VLC use **Open Network Stream**,
+   and in a browser just paste it into the address bar
+5. Pick the station as the player in Music Assistant and play something
+
+The address is made from your Music Assistant server and the station name in lower case, with
+dashes for spaces:
 
 ```text
 http://192.168.1.10:8097/web_broadcast/kitchen.mp3
 ```
 
-The URL is served on the stream server of Music Assistant, which is plain HTTP on port 8097 by
-default. It has no password, so it is meant for your own network. Renaming a station changes its
-URL and makes a new player. Two names that would give the same URL get a number added.
+The device must be on the same network as Music Assistant.
 
-## Limits
+## Settings
 
-- The stream is always MP3, 44.1 kHz stereo. Any device can tune in at any moment with MP3;
-  formats such as FLAC start with a header that a late listener never gets.
-- Start, skip and stop are heard only once the device has played out what it buffered. Most
-  devices buffer a few seconds, some much more.
-- A station plays only its own Music Assistant queue. Spotify Connect, AirPlay and other sources
-  that you select on a player are not supported, and neither are announcements.
-- Seek and pause are not offered: a station is a live stream. Use stop and play instead.
-- The position shown in Music Assistant can run a second or two ahead of what you hear.
+### Provider
+
+- **Stations.** The names of your stations, each shown as a pill in the box, with the address of
+  each station listed below it. Click the cross on a pill to remove that station. The address is
+  made from the station name, so renaming a station changes its address and any device using the
+  old one will need the new one. A renamed station is also a new player, so its player settings
+  and queue start afresh. If two names would end up with the same address, the second is given a
+  number, for example `Kitchen (2)`
+
+### Player
+
+Each station has its own settings page. Most of the standard Music Assistant player settings
+apply. The ones for the stream itself are in the output section of the page:
+
+- **Stream URL.** The address to enter on your listening device, shown for you to copy
+- **Bit rate.** 128, 192, 256 or 320 kbit/s, 192 by default. A lower bit rate suits a device with
+  a slow connection or a small buffer. A change applies the next time the station starts
+  streaming, after everyone has stopped listening for a while
+- **Playback quality** and **Playback method.** Each has only one choice, compressed (MP3) and
+  continuous, because that is how a station always streams. The other choices are shown but cannot
+  be picked
+
+The song title and artist are always sent to a listening device that asks for them, so there is no
+setting for it.
+
+## How it works
+
+A station behaves like a radio station that is always on the air. While the queue plays it sends
+the music, and the rest of the time it sends silence: after a stop, at the end of the queue and
+between songs. A device can tune in at any time, and one that tunes in while a song plays joins it
+part way through, just like switching on a real radio.
+
+Music only plays while someone listens. You can fill the queue and press play before any device
+tunes in, and the station starts once one does. When the last device has stopped listening for 10
+seconds, the queue pauses, and the next device to tune in carries on from where it paused. A stop
+in Music Assistant stays a stop: a device that tunes in after it hears silence until you press play.
+
+A station whose player is disabled in Music Assistant has no address until the player is enabled
+again.
+
+## Known issues and notes
+
+- There is no pause button and you cannot jump to a point within a song, because a broadcast is
+  live in the same way a radio station is. Use stop instead, and skip forwards or back to change
+  songs
+- Volume is set on the listening device. Music Assistant has no volume control for a station
+- Devices listening to the same station are not kept in time with each other, so they may be a
+  second or more apart. For speakers in the same room that need to play in step, use one of the
+  other Music Assistant player providers instead
+- A device that cannot keep up skips a little audio instead of holding up the others or being cut
+  off
+- Stations cannot be grouped with other players
+- A station only broadcasts what is played from its Music Assistant queue. Sources that are
+  selected on a player, such as Spotify Connect, and announcements are not supported
+- The sound is compressed (MP3, 44.1 kHz stereo), so it is not lossless. Lossless formats are not
+  offered because a device joining part way through could not play them
+- Starting, skipping and stopping are heard only once the device has played out the music it holds
+  in reserve. Most devices hold a few seconds, some much more. A browser tab that downloads the
+  stream before it starts playing stays that far behind, so reload it to catch up
+- The position shown in Music Assistant can run a second or two ahead of what you hear
+- If the address uses the wrong IP address, check the stream server settings of Music Assistant,
+  as the address is built from those
+- The address is served without a password on the stream server of Music Assistant (plain HTTP,
+  port 8097 by default), so anyone on your network who knows a station's address can listen to it
 
 ## Credits
 
