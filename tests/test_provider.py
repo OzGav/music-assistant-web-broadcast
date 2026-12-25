@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib
+import re
 import shutil
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,7 +13,8 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from music_assistant_models.enums import EventType, PlaybackState, ProviderTier
+from music_assistant_models.enums import EventType, ImageType, PlaybackState, ProviderTier
+from music_assistant_models.media_items import MediaItemImage
 
 from music_assistant.constants import PlaybackMethod, PlaybackQuality
 from music_assistant.mass import MusicAssistant
@@ -165,6 +167,54 @@ async def test_a_station_plays_for_its_listeners_only(
     ]
     assert paused_at > 1
     assert resumed_at > paused_at
+
+
+async def test_cover_art_is_served_as_jpeg_under_a_jpg_url(mass: MusicAssistant) -> None:
+    """The server's image proxy answers the cover art URLs, other names are not found."""
+    await _add_station(mass)
+    base_url = f"{mass.streams.base_url}/web_broadcast/artwork/"
+    image_id = mass.metadata.compute_image_id("builtin", "logo.png")
+
+    async with aiohttp.ClientSession() as session:
+        async with session.get(f"{base_url}{image_id}.jpg") as response:
+            assert response.status == 200
+            assert response.headers["Content-Type"] == "image/jpeg"
+            assert (await response.read()).startswith(b"\xff\xd8")
+        for name in (image_id, f"{image_id}.png", f"{'0' * 64}.jpg", ".jpg"):
+            async with session.get(f"{base_url}{name}") as response:
+                assert response.status == 404, name
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+async def test_a_listener_can_load_the_cover_art_it_is_told(
+    mass: MusicAssistant, tmp_path: Path
+) -> None:
+    """With cover art switched on, the stream names a URL that serves the image."""
+    url = await _add_station(mass)
+    protocol = mass.players.get_protocol(PROTOCOL_ID)
+    assert protocol is not None
+    assert protocol.player is not None
+    queue_id = protocol.player.player_id
+    entries = await mass.config.get_player_config_entries(queue_id)
+    key = next(entry.key for entry in entries if entry.key.endswith("enable_icy_metadata"))
+    await mass.config.save_player_config(queue_id, {key: "full"})
+
+    async with _tone_server(tmp_path) as tone_url, aiohttp.ClientSession() as session:
+        await mass.player_queues.play_media(queue_id, tone_url)
+        queue = mass.player_queues.get(queue_id)
+        assert queue is not None
+        assert queue.current_item is not None
+        queue.current_item.image = MediaItemImage(
+            type=ImageType.THUMB, path="logo.png", provider="builtin"
+        )
+        async with session.get(url, headers={"Icy-MetaData": "1"}) as response:
+            received = b""
+            while not (found := re.search(rb"StreamUrl='(http[^']+\.jpg)';", received)):
+                received += await asyncio.wait_for(response.content.read(16_384), timeout=10)
+                assert len(received) < 500_000
+        async with session.get(found.group(1).decode()) as response:
+            assert response.status == 200
+            assert response.headers["Content-Type"] == "image/jpeg"
 
 
 async def _add_station(mass: MusicAssistant) -> str:

@@ -12,6 +12,9 @@ from music_assistant_models.enums import ConfigEntryType
 from music_assistant.models.player_provider import PlayerProvider
 
 from .constants import (
+    ARTWORK_EXTENSION,
+    ARTWORK_PATH_PREFIX,
+    ARTWORK_SIZE,
     CONF_STATION_URL_LABEL,
     CONF_STATIONS,
     OUTPUT_FORMAT,
@@ -61,6 +64,7 @@ class WebBroadcastProvider(PlayerProvider):
         """
         super().__init__(mass, manifest, config, supported_features)
         self.stations: dict[str, Station] = {}
+        self._unregister_artwork_route: Callable[[], None] | None = None
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Return the config entries of the provider: its list of stations and their URLs."""
@@ -87,7 +91,10 @@ class WebBroadcastProvider(PlayerProvider):
         )
 
     async def loaded_in_mass(self) -> None:
-        """Bring the stored stations in order once the provider is loaded."""
+        """Serve the cover art and bring the stored stations in order once loaded."""
+        self._unregister_artwork_route = self.mass.streams.register_dynamic_route(
+            f"{ARTWORK_PATH_PREFIX}*", self._handle_artwork_request
+        )
         await self._sync_stations()
 
     @override
@@ -148,6 +155,9 @@ class WebBroadcastProvider(PlayerProvider):
         for slug in list(self.stations):
             await self.close_station(slug)
         self.stations.clear()
+        if self._unregister_artwork_route is not None:
+            self._unregister_artwork_route()
+            self._unregister_artwork_route = None
 
     def open_station(self, slug: str) -> None:
         """
@@ -187,6 +197,16 @@ class WebBroadcastProvider(PlayerProvider):
             if station.url_path == request.path:
                 return await station.player.broadcast.serve(request)
         raise web.HTTPNotFound(reason=f"Unknown web broadcast station: {request.path}")
+
+    async def _handle_artwork_request(self, request: web.Request) -> web.Response:
+        """Answer a request for cover art with a small JPEG from the server's image proxy."""
+        name = request.path.removeprefix(ARTWORK_PATH_PREFIX)
+        image_id = name.removesuffix(ARTWORK_EXTENSION)
+        if image_id == name or not image_id.isalnum():
+            raise web.HTTPNotFound(reason=f"Unknown cover art: {request.path}")
+        return await self.mass.metadata.handle_imageproxy(
+            request.clone(rel_url=f"/imageproxy/{image_id}?size={ARTWORK_SIZE}&fmt=jpeg")
+        )
 
     def _station_url_path(self, slug: str) -> str:
         """Return the path a station is served on."""

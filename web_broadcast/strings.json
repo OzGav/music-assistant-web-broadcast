@@ -12,6 +12,18 @@
       "label": "Bit rate",
       "description": "The quality of the MP3 stream. A lower bit rate suits devices with a slow connection or a small buffer. A change applies the next time the station starts streaming, after everyone has stopped listening for a while."
     },
+    "enable_icy_metadata": {
+      "label": "Song info sent to listeners (ICY)",
+      "description": "What a station tells a listening device that asks for song info. A change applies within seconds.",
+      "options": {
+        "basic": "Title and artist",
+        "full": "Title, artist and cover art"
+      },
+      "option_descriptions": {
+        "basic": "Works with almost every device.",
+        "full": "Also sends the address of the cover art, for devices that can show it. Choose the other option if a device shows the address as text or has trouble playing the station."
+      }
+    },
     "station_url": {
       "label": "{0}: {1}"
     },

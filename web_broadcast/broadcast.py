@@ -30,7 +30,7 @@ from .constants import (
     SILENCE_CHUNK,
     SILENCE_SECONDS,
 )
-from .helpers import format_icy_metadata_frame, icy_title_for_queue
+from .helpers import artwork_url_for_queue, format_icy_metadata_frame, icy_title_for_queue
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -269,7 +269,9 @@ class Broadcast:
         try:
             async with aclosing(encoder):
                 async for chunk in encoder:
-                    self._current_metadata = format_icy_metadata_frame(self._current_title())
+                    self._current_metadata = format_icy_metadata_frame(
+                        self._current_title(), self._current_artwork_url()
+                    )
                     self._fan_out(chunk)
                     if self._encoder_stop_requested and not self._listeners:
                         break
@@ -371,8 +373,21 @@ class Broadcast:
             self._mass.player_queues.get(player.player_id), self._mass.streams.audio_analysis
         )
 
+    def _current_artwork_url(self) -> str | None:
+        """Return the URL of the cover art to send, empty without one, None when switched off."""
+        if not self._player.send_artwork:
+            return None
+        if self._source is None or (player := self._player.player) is None:
+            return ""
+        return artwork_url_for_queue(
+            self._mass.player_queues.get(player.player_id),
+            self._mass.streams.audio_analysis,
+            self._mass.metadata,
+            self._mass.streams.base_url,
+        )
+
     def _next_metadata_frame(self, listener: Listener) -> bytes:
-        """Return the ICY metadata block a listener is due: the title when it changed for it."""
+        """Return the ICY metadata block a listener is due: what plays when it changed for it."""
         current = self._current_metadata
         if current and current != listener.last_metadata_sent:
             listener.last_metadata_sent = current
