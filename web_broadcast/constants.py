@@ -17,6 +17,11 @@ CONF_STREAM_URL_LABEL: Final[str] = "stream_url"
 CONF_BIT_RATE: Final[str] = "bit_rate"
 BIT_RATES: Final[tuple[int, ...]] = (128, 192, 256, 320)
 DEFAULT_BIT_RATE: Final[int] = 192
+# Values of the ICY metadata setting of the server: the title alone, or the cover art as well.
+ICY_METADATA_BASIC: Final[str] = "basic"
+ICY_METADATA_FULL: Final[str] = "full"
+# Size in pixels of the cover art, one the image proxy of the server offers.
+ARTWORK_SIZE: Final[int] = 512
 # Player config key of the read-only entry shown in its place while the station has no URL.
 CONF_STREAM_URL_UNAVAILABLE_LABEL: Final[str] = "stream_url_unavailable"
 
@@ -24,6 +29,10 @@ CONF_STREAM_URL_UNAVAILABLE_LABEL: Final[str] = "stream_url_unavailable"
 PLAYER_ID_PREFIX: Final[str] = "web_broadcast_"
 # Path on the stream server under which each station is served.
 URL_PATH_PREFIX: Final[str] = "/web_broadcast/"
+# Path on the stream server under which the cover art is served, followed by the id the image
+# proxy of the server knows the image by and the extension.
+ARTWORK_PATH_PREFIX: Final[str] = f"{URL_PATH_PREFIX}artwork/"
+ARTWORK_EXTENSION: Final[str] = ".jpg"
 
 # Every source is read in this one format, so the encoder never has to change.
 PCM_FORMAT: Final[AudioFormat] = AudioFormat(
