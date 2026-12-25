@@ -16,8 +16,13 @@ from music_assistant_models.player import PlayerMedia
 from music_assistant.constants import CONF_ENABLE_ICY_METADATA, PlaybackMethod, PlaybackQuality
 from music_assistant.models.player import Player
 from web_broadcast.broadcast import Listener
-from web_broadcast.constants import LISTENER_GRACE_PERIOD, PCM_FORMAT, SILENCE_CHUNK
+from web_broadcast.constants import (
+    LISTENER_GRACE_PERIOD,
+    PCM_FORMAT,
+    SILENCE_CHUNK,
+)
 from web_broadcast.helpers import (
+    artwork_url_for_queue,
     format_icy_metadata_frame,
     icy_title_for_queue,
     slugify_station_name,
@@ -306,12 +311,15 @@ def test_the_queue_source_carries_the_id_of_the_player() -> None:
     _mass(player).player_queues.get.assert_called_once_with(PLAYER_ID)
 
 
-async def test_station_hides_the_icy_metadata_setting() -> None:
-    """A station supplies the ICY metadata setting hidden, so the server adds no visible one."""
+async def test_station_offers_titles_with_or_without_cover_art() -> None:
+    """The ICY metadata setting has no off switch and applies without a restart of playback."""
     entries = await _make_player().get_config_entries()
 
     icy_entry = next(entry for entry in entries if entry.key == CONF_ENABLE_ICY_METADATA)
-    assert icy_entry.hidden
+    assert not icy_entry.hidden
+    assert not icy_entry.requires_reload
+    assert icy_entry.default_value == "basic"
+    assert [option.value for option in icy_entry.options] == ["basic", "full"]
 
 
 def test_a_station_streams_mp3_only_as_one_continuous_stream() -> None:
@@ -734,6 +742,102 @@ def test_a_title_becomes_one_length_prefixed_metadata_block() -> None:
     assert frame[0] == 255
     assert len(frame) == 1 + 255 * 16
     assert frame.endswith(b"';")
+
+
+def test_the_artwork_follows_the_title_in_the_metadata_block() -> None:
+    """The artwork is sent whole after the title, which is shortened to make room for it."""
+    payload = b"StreamTitle='T';StreamUrl='http://ma/1';"
+    frame = format_icy_metadata_frame("T", "http://ma/1")
+    assert frame == b"\x03" + payload.ljust(48, b"\x00")
+
+    assert b"StreamTitle='T';StreamUrl='';" in format_icy_metadata_frame("T", "")
+
+    frame = format_icy_metadata_frame("x" * 5000, "http://ma/1")
+    assert len(frame) == 1 + 255 * 16
+    assert frame.endswith(b"x';StreamUrl='http://ma/1';")
+
+
+def test_a_title_cannot_add_fields_to_the_metadata_block() -> None:
+    """A title that holds the end of a field stays one title, a plain apostrophe is kept."""
+    frame = format_icy_metadata_frame("a';StreamUrl='http://x/y.jpg", "http://ma/1.jpg")
+
+    payload = frame[1:].rstrip(b"\x00").decode()
+    assert payload == (
+        "StreamTitle='a\N{RIGHT SINGLE QUOTATION MARK};StreamUrl='http://x/y.jpg';"
+        "StreamUrl='http://ma/1.jpg';"
+    )
+    assert b"StreamTitle='Don't';" in format_icy_metadata_frame("Don't")
+
+
+def test_the_artwork_is_what_the_stream_shows_else_the_image_of_the_item() -> None:
+    """The artwork URL ends in .jpg and is of the song on air, else of the item."""
+    queue = MagicMock()
+    queue.current_item.image = MagicMock(provider="tidal", path="cover")
+    audio_analysis = MagicMock()
+    metadata = MagicMock()
+    metadata.compute_image_id.side_effect = lambda provider, path: f"{provider}-{path}"
+    shown = audio_analysis.shown_stream_metadata
+
+    def url() -> str:
+        return artwork_url_for_queue(queue, audio_analysis, metadata, "http://ma")
+
+    shown.return_value = MagicMock(image_url="song")
+    assert url() == "http://ma/web_broadcast/artwork/builtin-song.jpg"
+
+    shown.return_value = MagicMock(image_url=None)
+    assert url() == "http://ma/web_broadcast/artwork/tidal-cover.jpg"
+
+    queue.current_item.image = None
+    assert url() == ""
+    queue.current_item = None
+    assert url() == ""
+
+
+@pytest.mark.parametrize("stored", [None, "disabled", "basic", "full"])
+def test_artwork_is_only_sent_when_switched_on(stored: str | None) -> None:
+    """The metadata has no artwork by default; switched on, silence clears the last one."""
+    player = _make_player()
+    player._config = MagicMock()
+    player._config.get_value.side_effect = lambda _key, default=None: (
+        default if stored is None else stored
+    )
+    is_on = stored == "full"
+    broadcast = player.broadcast
+    assert broadcast._current_artwork_url() == ("" if is_on else None)
+
+    broadcast.play(_media("a"))
+    url = broadcast._current_artwork_url()
+    assert url.endswith(".jpg") if url is not None else not is_on
+
+
+def test_switching_artwork_off_clears_it_for_those_who_have_it() -> None:
+    """A listener that got cover art is told once to clear it, a new one gets the title alone."""
+    player = _make_player()
+    player._config = MagicMock()
+    broadcast = player.broadcast
+    broadcast.play(_media("a"))
+    listener = Listener(queue=asyncio.Queue(), wants_titles=True)
+
+    player._config.get_value.return_value = "full"
+    broadcast._update_metadata()
+    assert b".jpg';" in broadcast._next_metadata_frame(listener)
+
+    player._config.get_value.return_value = "basic"
+    broadcast._update_metadata()
+    assert b"StreamUrl='';" in broadcast._next_metadata_frame(listener)
+    assert broadcast._next_metadata_frame(listener) == b"\x00"
+
+    new_listener = Listener(queue=asyncio.Queue(), wants_titles=True)
+    frame = broadcast._next_metadata_frame(new_listener)
+    assert b"StreamTitle=" in frame
+    assert b"StreamUrl" not in frame
+
+    # the next title of the first listener has no URL either
+    broadcast.stop()
+    broadcast._update_metadata()
+    frame = broadcast._next_metadata_frame(listener)
+    assert b"StreamTitle='Kitchen';" in frame
+    assert b"StreamUrl" not in frame
 
 
 async def _listen(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from music_assistant_models.config_entries import ConfigEntry, ConfigValueOption
@@ -10,7 +11,11 @@ from music_assistant_models.enums import ConfigEntryType, PlaybackState, PlayerF
 from music_assistant_models.errors import UnsupportedFeaturedException
 from music_assistant_models.player import DeviceInfo, PlayerMedia, PlayerSource
 
-from music_assistant.constants import CONF_ENTRY_ENABLE_ICY_METADATA_HIDDEN, PlaybackMethod
+from music_assistant.constants import (
+    CONF_ENABLE_ICY_METADATA,
+    CONF_ENTRY_ENABLE_ICY_METADATA,
+    PlaybackMethod,
+)
 from music_assistant.models.player_protocol import PlayableFormat, PlayerProtocol
 
 from .broadcast import Broadcast
@@ -20,6 +25,8 @@ from .constants import (
     CONF_STREAM_URL_LABEL,
     CONF_STREAM_URL_UNAVAILABLE_LABEL,
     DEFAULT_BIT_RATE,
+    ICY_METADATA_BASIC,
+    ICY_METADATA_FULL,
     OUTPUT_FORMAT,
 )
 
@@ -115,6 +122,11 @@ class WebBroadcastPlayer(PlayerProtocol):
         value = self.get_config_value(CONF_BIT_RATE, DEFAULT_BIT_RATE)
         return value if isinstance(value, int) and value in BIT_RATES else DEFAULT_BIT_RATE
 
+    @property
+    def send_artwork(self) -> bool:
+        """Return whether listeners that ask for titles get the address of the cover art too."""
+        return self.get_config_value(CONF_ENABLE_ICY_METADATA) == ICY_METADATA_FULL
+
     def set_stream_url(self, url: str | None) -> None:
         """
         Set the URL the station is served on, to show in its settings.
@@ -126,9 +138,18 @@ class WebBroadcastPlayer(PlayerProtocol):
     async def get_config_entries(self) -> list[ConfigEntry]:
         """Return the config entries of the station."""
         return [
-            # Keeps the ICY metadata setting of the server out of the settings: a station
-            # always sends titles to a listener that asks for them.
-            CONF_ENTRY_ENABLE_ICY_METADATA_HIDDEN,
+            # The ICY metadata setting of the server, without the choice to switch it off: a
+            # station always sends titles to a listener that asks for them. A change applies to
+            # the running stream, so playback does not have to restart.
+            replace(
+                CONF_ENTRY_ENABLE_ICY_METADATA,
+                options=[
+                    ConfigValueOption(ICY_METADATA_BASIC),
+                    ConfigValueOption(ICY_METADATA_FULL),
+                ],
+                default_value=ICY_METADATA_BASIC,
+                requires_reload=False,
+            ),
             ConfigEntry(
                 key=CONF_BIT_RATE,
                 type=ConfigEntryType.INTEGER,

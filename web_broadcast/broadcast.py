@@ -30,7 +30,7 @@ from .constants import (
     SILENCE_CHUNK,
     SILENCE_SECONDS,
 )
-from .helpers import format_icy_metadata_frame, icy_title_for_queue
+from .helpers import artwork_url_for_queue, format_icy_metadata_frame, icy_title_for_queue
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -52,6 +52,7 @@ class Listener:
     queue: asyncio.Queue[bytes | None]
     wants_titles: bool
     last_metadata_sent: bytes = b""
+    has_artwork: bool = False
 
 
 class Broadcast:
@@ -86,6 +87,10 @@ class Broadcast:
         # The bit rate of the running encoder, in kbit/s.
         self._bit_rate: int | None = None
         self._current_metadata = b""
+        # The same title with an empty URL, for a listener that still shows cover art.
+        self._clearing_metadata = b""
+        # The URL of the cover art in the current metadata, None when it holds no URL.
+        self._artwork_url: str | None = None
 
     def play(self, media: PlayerMedia) -> None:
         """
@@ -269,7 +274,7 @@ class Broadcast:
         try:
             async with aclosing(encoder):
                 async for chunk in encoder:
-                    self._current_metadata = format_icy_metadata_frame(self._current_title())
+                    self._update_metadata()
                     self._fan_out(chunk)
                     if self._encoder_stop_requested and not self._listeners:
                         break
@@ -371,13 +376,37 @@ class Broadcast:
             self._mass.player_queues.get(player.player_id), self._mass.streams.audio_analysis
         )
 
+    def _update_metadata(self) -> None:
+        """Bring the metadata for the listeners in line with what the station sends now."""
+        title = self._current_title()
+        self._artwork_url = self._current_artwork_url()
+        self._current_metadata = format_icy_metadata_frame(title, self._artwork_url)
+        self._clearing_metadata = format_icy_metadata_frame(title, "")
+
+    def _current_artwork_url(self) -> str | None:
+        """Return the URL of the cover art to send, empty without one, None when switched off."""
+        if not self._player.send_artwork:
+            return None
+        if self._source is None or (player := self._player.player) is None:
+            return ""
+        return artwork_url_for_queue(
+            self._mass.player_queues.get(player.player_id),
+            self._mass.streams.audio_analysis,
+            self._mass.metadata,
+            self._mass.streams.base_url,
+        )
+
     def _next_metadata_frame(self, listener: Listener) -> bytes:
-        """Return the ICY metadata block a listener is due: the title when it changed for it."""
+        """Return the ICY metadata block a listener is due: what plays when it changed for it."""
         current = self._current_metadata
-        if current and current != listener.last_metadata_sent:
-            listener.last_metadata_sent = current
-            return current
-        return _ICY_NO_CHANGE_FRAME
+        if not current or current == listener.last_metadata_sent:
+            return _ICY_NO_CHANGE_FRAME
+        listener.last_metadata_sent = current
+        had_artwork, listener.has_artwork = listener.has_artwork, bool(self._artwork_url)
+        if had_artwork and self._artwork_url is None:
+            # Switched off while it listens: it would go on showing the last cover art.
+            return self._clearing_metadata
+        return current
 
     def _response_headers(self, *, wants_titles: bool) -> dict[str, str]:
         """Return the headers of a response to a listener."""
