@@ -75,7 +75,7 @@ class WebBroadcastPlayer(PlayerProtocol):
         # the UI offers stop in place of pause. A station that does not play can be started.
         if (player := self.player) is None:
             return []
-        queue = self.mass.player_queues.get(player.player_id)
+        queue = self.mass.player_queues.get(self.queue_id or player.player_id)
         return [
             PlayerSource(
                 id=player.player_id,
@@ -115,6 +115,15 @@ class WebBroadcastPlayer(PlayerProtocol):
     def playback_methods(self) -> set[PlaybackMethod]:
         """Return the continuous stream as the only playback method: the queue is one stream."""
         return {PlaybackMethod.CONTINUOUS}
+
+    @property
+    def queue_id(self) -> str | None:
+        """Return the id of the queue of the station, None while it has no player."""
+        if (player := self.player) is None:
+            return None
+        # Since server 2.12 a queue has an id of its own, before that it has the id of its player.
+        queue_id_for = getattr(self.mass.player_queues, "queue_id_for", None)
+        return str(queue_id_for(player.player_id)) if queue_id_for else player.player_id
 
     @property
     def bit_rate(self) -> int:
@@ -185,8 +194,8 @@ class WebBroadcastPlayer(PlayerProtocol):
         :param media: The media to broadcast.
         :raises UnsupportedFeaturedException: When the media is not from the station's queue.
         """
-        player = self.player
-        if media.queue_item_id is None or player is None or media.source_id != player.player_id:
+        queue_id = self.queue_id
+        if media.queue_item_id is None or queue_id is None or media.source_id != queue_id:
             raise UnsupportedFeaturedException(
                 f"{self.display_name} can only broadcast what is played from its queue",
                 translation_key="source_not_supported",
