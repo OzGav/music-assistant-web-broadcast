@@ -15,7 +15,7 @@ on it in the usual way, and every device tuned in to that station hears the same
 - Play to any device that accepts a radio stream address
 - Create as many stations as you like, each with its own queue and its own address
 - Several devices can listen to the same station at once
-- Song titles appear on the listening device's display
+- Song titles appear on the listening device's display, and cover art on a device that can show it
 - Radio stations can be broadcast as well as your own music
 - Skip forwards and back from Music Assistant
 - The stream never closes, so a device that treats a closed stream as an error keeps working
@@ -69,12 +69,17 @@ apply. The ones for the stream itself are in the output section of the page:
 - **Bit rate.** 128, 192, 256 or 320 kbit/s, 192 by default. A lower bit rate suits a device with
   a slow connection or a small buffer. A change applies the next time the station starts
   streaming, after everyone has stopped listening for a while
+- **Song info sent to listeners (ICY).** An advanced setting. **Title and artist** is the default.
+  Choose **Title, artist and cover art** for a web radio that can show cover art. The address of
+  the picture is then sent along with the song title, and the device loads the picture from Music
+  Assistant by itself. Whether it shows up depends on the device, as there is no fixed standard
+  for this. A change applies within seconds
 - **Playback quality** and **Playback method.** Each has only one choice, compressed (MP3) and
   continuous, because that is how a station always streams. The other choices are shown but cannot
   be picked
 
 The song title and artist are always sent to a listening device that asks for them, so there is no
-setting for it.
+setting to switch them off.
 
 ## How it works
 

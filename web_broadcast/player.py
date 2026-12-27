@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from music_assistant_models.config_entries import ConfigEntry, ConfigValueOption
@@ -10,7 +11,11 @@ from music_assistant_models.enums import ConfigEntryType, PlaybackState, PlayerF
 from music_assistant_models.errors import UnsupportedFeaturedException
 from music_assistant_models.player import DeviceInfo, PlayerMedia, PlayerSource
 
-from music_assistant.constants import CONF_ENTRY_ENABLE_ICY_METADATA_HIDDEN, PlaybackMethod
+from music_assistant.constants import (
+    CONF_ENABLE_ICY_METADATA,
+    CONF_ENTRY_ENABLE_ICY_METADATA,
+    PlaybackMethod,
+)
 from music_assistant.models.player_protocol import PlayableFormat, PlayerProtocol
 
 from .broadcast import Broadcast
@@ -20,6 +25,8 @@ from .constants import (
     CONF_STREAM_URL_LABEL,
     CONF_STREAM_URL_UNAVAILABLE_LABEL,
     DEFAULT_BIT_RATE,
+    ICY_METADATA_BASIC,
+    ICY_METADATA_FULL,
     OUTPUT_FORMAT,
 )
 
@@ -68,7 +75,7 @@ class WebBroadcastPlayer(PlayerProtocol):
         # the UI offers stop in place of pause. A station that does not play can be started.
         if (player := self.player) is None:
             return []
-        queue = self.mass.player_queues.get(player.player_id)
+        queue = self.mass.player_queues.get(self.queue_id or player.player_id)
         return [
             PlayerSource(
                 id=player.player_id,
@@ -110,10 +117,24 @@ class WebBroadcastPlayer(PlayerProtocol):
         return {PlaybackMethod.CONTINUOUS}
 
     @property
+    def queue_id(self) -> str | None:
+        """Return the id of the queue of the station, None while it has no player."""
+        if (player := self.player) is None:
+            return None
+        # Since server 2.12 a queue has an id of its own, before that it has the id of its player.
+        queue_id_for = getattr(self.mass.player_queues, "queue_id_for", None)
+        return str(queue_id_for(player.player_id)) if queue_id_for else player.player_id
+
+    @property
     def bit_rate(self) -> int:
         """Return the bit rate of the MP3 stream of the station, in kbit/s."""
         value = self.get_config_value(CONF_BIT_RATE, DEFAULT_BIT_RATE)
         return value if isinstance(value, int) and value in BIT_RATES else DEFAULT_BIT_RATE
+
+    @property
+    def send_artwork(self) -> bool:
+        """Return whether listeners that ask for titles get the address of the cover art too."""
+        return self.get_config_value(CONF_ENABLE_ICY_METADATA) == ICY_METADATA_FULL
 
     def set_stream_url(self, url: str | None) -> None:
         """
@@ -126,9 +147,18 @@ class WebBroadcastPlayer(PlayerProtocol):
     async def get_config_entries(self) -> list[ConfigEntry]:
         """Return the config entries of the station."""
         return [
-            # Keeps the ICY metadata setting of the server out of the settings: a station
-            # always sends titles to a listener that asks for them.
-            CONF_ENTRY_ENABLE_ICY_METADATA_HIDDEN,
+            # The ICY metadata setting of the server, without the choice to switch it off: a
+            # station always sends titles to a listener that asks for them. A change applies to
+            # the running stream, so playback does not have to restart.
+            replace(
+                CONF_ENTRY_ENABLE_ICY_METADATA,
+                options=[
+                    ConfigValueOption(ICY_METADATA_BASIC),
+                    ConfigValueOption(ICY_METADATA_FULL),
+                ],
+                default_value=ICY_METADATA_BASIC,
+                requires_reload=False,
+            ),
             ConfigEntry(
                 key=CONF_BIT_RATE,
                 type=ConfigEntryType.INTEGER,
@@ -164,8 +194,8 @@ class WebBroadcastPlayer(PlayerProtocol):
         :param media: The media to broadcast.
         :raises UnsupportedFeaturedException: When the media is not from the station's queue.
         """
-        player = self.player
-        if media.queue_item_id is None or player is None or media.source_id != player.player_id:
+        queue_id = self.queue_id
+        if media.queue_item_id is None or queue_id is None or media.source_id != queue_id:
             raise UnsupportedFeaturedException(
                 f"{self.display_name} can only broadcast what is played from its queue",
                 translation_key="source_not_supported",

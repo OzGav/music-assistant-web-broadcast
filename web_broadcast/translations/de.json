@@ -1,0 +1,52 @@
+{
+  "manifest": {
+    "name": "Web Broadcast",
+    "description": "Gibt jeder Warteschlange von Music Assistant eine Stream-URL in deinem Heimnetz. So hört jedes Gerät, das eine URL abspielen kann, was du abspielst, zum Beispiel ein Webradio, VLC oder eine Toniebox über TeddyCloud."
+  },
+  "config_entries": {
+    "stations": {
+      "label": "Stationen",
+      "description": "Eine Station pro Zeile. Jede Station erscheint als Wiedergabegerät mit eigener Warteschlange und eigener URL. Nach dem Speichern steht die URL jeder Station hier darunter. Wenn du eine Station umbenennst, ändert sich ihre URL und es entsteht ein neues Wiedergabegerät."
+    },
+    "bit_rate": {
+      "label": "Bitrate",
+      "description": "Die Qualität des MP3-Streams. Eine niedrigere Bitrate eignet sich für Geräte mit langsamer Verbindung oder kleinem Puffer. Eine Änderung gilt erst, wenn die Station das nächste Mal zu streamen beginnt, nachdem eine Weile niemand mehr zugehört hat."
+    },
+    "enable_icy_metadata": {
+      "label": "Titelinformationen für Zuhörer (ICY)",
+      "description": "Was eine Station einem Gerät mitteilt, das nach Titelinformationen fragt. Eine Änderung gilt innerhalb von Sekunden.",
+      "options": {
+        "basic": "Titel und Interpret",
+        "full": "Titel, Interpret und Cover"
+      },
+      "option_descriptions": {
+        "basic": "Funktioniert mit fast jedem Gerät.",
+        "full": "Sendet auch die Adresse des Covers, für Geräte, die es anzeigen können. Wähle die andere Option, wenn ein Gerät die Adresse als Text anzeigt oder Probleme bei der Wiedergabe der Station hat."
+      }
+    },
+    "station_url": {
+      "label": "{0}: {1}"
+    },
+    "stream_url": {
+      "label": "Stream-URL: {0}"
+    },
+    "stream_url_unavailable": {
+      "label": "Die Stream-URL wird hier angezeigt, sobald die Station aktiviert ist."
+    },
+    "playback_quality": {
+      "disabled_reasons": {
+        "lossless_uncompressed": "Eine Station sendet immer MP3, damit man jederzeit einschalten kann.",
+        "lossless_compressed": "Eine Station sendet immer MP3, damit man jederzeit einschalten kann."
+      }
+    },
+    "playback_method": {
+      "disabled_reasons": {
+        "track_by_track": "Eine Station sendet ihre ganze Warteschlange als einen Stream, der nie endet.",
+        "player_queue": "Eine Station sendet ihre ganze Warteschlange als einen Stream, der nie endet."
+      }
+    }
+  },
+  "errors": {
+    "source_not_supported": "{0} kann nur senden, was aus der eigenen Music Assistant-Warteschlange abgespielt wird. Alles andere, zum Beispiel Spotify Connect oder eine Durchsage, wird nicht unterstützt."
+  }
+}
