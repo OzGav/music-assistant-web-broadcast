@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib
+import logging
 import re
 import shutil
 from collections.abc import AsyncIterator
@@ -169,9 +170,14 @@ async def test_a_station_plays_for_its_listeners_only(
     assert resumed_at > paused_at
 
 
-async def test_cover_art_is_served_as_jpeg_under_a_jpg_url(mass: MusicAssistant) -> None:
+async def test_cover_art_is_served_as_jpeg_under_a_jpg_url(
+    mass: MusicAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
     """The server's image proxy answers the cover art URLs, other names are not found."""
     await _add_station(mass)
+    provider = mass.get_provider(DOMAIN)
+    assert provider is not None
+    caplog.set_level(logging.DEBUG, logger=provider.logger.name)
     base_url = f"{mass.streams.base_url}/web_broadcast/artwork/"
     image_id = mass.metadata.compute_image_id("builtin", "logo.png")
     # the image proxy cannot turn an SVG into a JPEG
@@ -182,6 +188,7 @@ async def test_cover_art_is_served_as_jpeg_under_a_jpg_url(mass: MusicAssistant)
             assert response.status == 200
             assert response.headers["Content-Type"] == "image/jpeg"
             assert (await response.read()).startswith(b"\xff\xd8")
+        assert "Cover art requested by 127.0.0.1" in caplog.text
         for name in (image_id, f"{image_id}.png", f"{'0' * 64}.jpg", f"{svg_id}.jpg", ".jpg"):
             async with session.get(f"{base_url}{name}") as response:
                 assert response.status == 404, name

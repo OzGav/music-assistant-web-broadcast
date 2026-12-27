@@ -207,6 +207,14 @@ class WebBroadcastProvider(PlayerProvider):
         response = await self.mass.metadata.handle_imageproxy(
             request.clone(rel_url=f"/imageproxy/{image_id}?size={ARTWORK_SIZE}&fmt=jpeg")
         )
+        # Tells a device that never asks for the cover art from one that cannot show it.
+        self.logger.debug(
+            "Cover art requested by %s (%r): status %s, %s",
+            request.remote,
+            request.headers.get("User-Agent", ""),
+            response.status,
+            response.content_type,
+        )
         if response.status == 200 and response.content_type != "image/jpeg":
             # The image proxy passes an SVG on as it is, which a radio cannot show.
             raise web.HTTPNotFound(reason="The cover art is not available as JPEG")
