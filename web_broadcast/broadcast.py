@@ -109,9 +109,9 @@ class Broadcast:
     def resume_queue(self) -> None:
         """Have the queue of the station play on from where it paused."""
         self._paused_without_listener = False
-        if (player := self._player.player) is None:
+        if (queue_id := self._player.queue_id) is None:
             return
-        self._mass.create_task(self._mass.player_queues.resume(player.player_id))
+        self._mass.create_task(self._mass.player_queues.resume(queue_id))
 
     async def serve(self, request: web.Request) -> web.StreamResponse:
         """
@@ -365,10 +365,10 @@ class Broadcast:
 
     def _current_title(self) -> str:
         """Return the title of what the station sends now."""
-        if self._source is None or (player := self._player.player) is None:
+        if self._source is None or (queue_id := self._player.queue_id) is None:
             return self._player.display_name
         return icy_title_for_queue(
-            self._mass.player_queues.get(player.player_id), self._mass.streams.audio_analysis
+            self._mass.player_queues.get(queue_id), self._mass.streams.audio_analysis
         )
 
     def _next_metadata_frame(self, listener: Listener) -> bytes:

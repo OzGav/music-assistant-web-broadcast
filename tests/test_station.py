@@ -29,12 +29,13 @@ CHUNK_SIZE = 64
 CHUNKS = [bytes([65 + index]) * CHUNK_SIZE for index in range(3)]
 METADATA = b"\x01StreamTitle='T';"
 PLAYER_ID = "pl000000000001"
+QUEUE_ID = "qu000000000001"
 PROTOCOL_ID = "web_broadcast_kitchen"
 SESSION_ID = "session"
 URL_PATH = "/web_broadcast/kitchen.mp3"
 
 
-def _media(item_id: str, source_id: str | None = PLAYER_ID) -> PlayerMedia:
+def _media(item_id: str, source_id: str | None = QUEUE_ID) -> PlayerMedia:
     """Return the media of an item of the station's queue."""
     media = PlayerMedia(
         uri=f"queue://{item_id}",
@@ -56,7 +57,9 @@ def _close_coroutine(target: Any, **_: Any) -> MagicMock:
 def _make_player(provider: MagicMock | WebBroadcastProvider | None = None) -> WebBroadcastPlayer:
     """Return an idle station, attached to a player, that records its state updates."""
     provider = provider or MagicMock()
-    cast("MagicMock", provider.mass).create_task.side_effect = _close_coroutine
+    mass = cast("MagicMock", provider.mass)
+    mass.create_task.side_effect = _close_coroutine
+    mass.player_queues.queue_id_for.side_effect = {PLAYER_ID: QUEUE_ID}.__getitem__
     player = WebBroadcastPlayer(
         provider=cast("WebBroadcastProvider", provider),
         protocol_id=PROTOCOL_ID,
@@ -303,7 +306,19 @@ def test_the_queue_source_carries_the_id_of_the_player() -> None:
     player = _make_player()
 
     assert player.source_list[0].id == PLAYER_ID
-    _mass(player).player_queues.get.assert_called_once_with(PLAYER_ID)
+    _mass(player).player_queues.get.assert_called_once_with(QUEUE_ID)
+
+
+def test_the_queue_has_the_id_of_the_player_on_an_older_server() -> None:
+    """Before server 2.12 a queue has no id of its own, so the id of the player is used."""
+    player = _make_player()
+    assert player.queue_id == QUEUE_ID
+
+    del _mass(player).player_queues.queue_id_for
+    assert player.queue_id == PLAYER_ID
+
+    player._player = None
+    assert player.queue_id is None
 
 
 async def test_station_hides_the_icy_metadata_setting() -> None:
@@ -369,7 +384,7 @@ def test_mark_idle_clears_the_playback_state() -> None:
     "media",
     [
         PlayerMedia(uri="spotify_connect://source", media_type=MediaType.AUDIO_SOURCE),
-        PlayerMedia(uri="flow://stream", media_type=MediaType.FLOW_STREAM, source_id=PLAYER_ID),
+        PlayerMedia(uri="flow://stream", media_type=MediaType.FLOW_STREAM, source_id=QUEUE_ID),
         _media("first", source_id="another_queue"),
     ],
     ids=["audio_source", "no_queue_item", "other_queue"],
@@ -595,7 +610,7 @@ async def test_the_first_listener_resumes_a_station_that_paused_without_one() ->
 
     player.broadcast._on_first_listener()
 
-    _mass(player).player_queues.resume.assert_called_once_with(PLAYER_ID)
+    _mass(player).player_queues.resume.assert_called_once_with(QUEUE_ID)
     assert not player.broadcast._paused_without_listener
 
 
@@ -622,7 +637,7 @@ async def test_a_station_stopped_at_the_pause_timeout_still_resumes_for_a_listen
     player.broadcast._on_first_listener()
 
     assert player.playback_state == PlaybackState.IDLE
-    _mass(player).player_queues.resume.assert_called_once_with(PLAYER_ID)
+    _mass(player).player_queues.resume.assert_called_once_with(QUEUE_ID)
 
 
 async def test_play_on_a_station_paused_without_a_listener_resumes_the_queue() -> None:
@@ -634,7 +649,7 @@ async def test_play_on_a_station_paused_without_a_listener_resumes_the_queue() -
     await player.play()
 
     assert player.playback_state == PlaybackState.PLAYING
-    _mass(player).player_queues.resume.assert_called_once_with(PLAYER_ID)
+    _mass(player).player_queues.resume.assert_called_once_with(QUEUE_ID)
     assert not player.broadcast._paused_without_listener
 
 
