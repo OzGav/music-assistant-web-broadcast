@@ -110,6 +110,11 @@ class WebBroadcastPlayer(PlayerProtocol):
         return {PlaybackMethod.CONTINUOUS}
 
     @property
+    def grouping_locked(self) -> bool:
+        """Return True: a station only broadcasts its own queue, so no group can play on it."""
+        return True
+
+    @property
     def queue_id(self) -> str | None:
         """Return the id of the queue of the station, None while it has no player."""
         if (player := self.player) is None:

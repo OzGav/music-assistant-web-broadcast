@@ -55,6 +55,24 @@ async def test_a_station_offers_no_live_source_quality_setting(mass: MusicAssist
     assert not any(entry.key.endswith("live_source_playback_quality") for entry in entries)
 
 
+async def test_a_station_is_not_offered_to_a_universal_group(mass: MusicAssistant) -> None:
+    """A group that takes the players of every provider does not take a station."""
+    await _add_station(mass)
+    station = mass.players.get_protocol(PROTOCOL_ID)
+    assert station is not None
+    assert station.player is not None
+    step = await mass.config.setup_provider("universal_group")
+    assert step.result is not None
+    universal_group = mass.get_provider(step.result["instance_id"])
+
+    group = await cast("Any", universal_group).create_group_player("Everywhere", [], dynamic=True)
+    group.refresh_state()
+
+    # the group itself asks for the players of the provider of the station
+    assert station.provider.instance_id in group.own_protocol.can_group_with
+    assert station.player.player_id not in group.can_group_with
+
+
 async def test_the_provider_settings_list_the_url_of_each_station(mass: MusicAssistant) -> None:
     """The settings of the provider show each station with the URL it is served on."""
     url = await _add_station(mass)
