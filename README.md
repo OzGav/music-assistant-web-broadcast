@@ -104,7 +104,7 @@ again.
   off
 - Stations cannot be grouped with other players
 - A station only broadcasts what is played from its Music Assistant queue. Sources that are
-  selected on a player, such as Spotify Connect, and announcements are not supported
+  selected on a player, such as Spotify Connect, and announcements are not supported. For clarity, these options may be seen in the MA UI but they should not be used
 - The sound is compressed (MP3, 44.1 kHz stereo), so it is not lossless. Lossless formats are not
   offered because a device joining part way through could not play them
 - Starting, skipping and stopping are heard only once the device has played out the music it holds
